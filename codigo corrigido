@@ -1,0 +1,155 @@
+from flask import (
+    Flask,
+    render_template_string,
+    request,
+    redirect,
+    url_for,
+    flash,
+    session
+)
+from werkzeug.security import generate_password_hash, check_password_hash
+
+app = Flask(__name__)
+
+# Chave secreta do Flask
+app.config["SECRET_KEY"] = "minha-chave-2025"
+
+# Banco de dados fictício
+USUARIOS = [
+    {
+        "id": 1,
+        "nome": "Ana Silva",
+        "email": "ana@email.com",
+        "senha_hash": generate_password_hash("senha123"),
+    },
+    {
+        "id": 2,
+        "nome": "Carlos Lima",
+        "email": "carlos@email.com",
+        "senha_hash": generate_password_hash("abc456"),
+    },
+]
+
+
+def buscar_usuario(email):
+    for usuario in USUARIOS:
+        if usuario["email"] == email:
+            return usuario
+    return None
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        senha = request.form.get("senha", "").strip()
+
+        # Verifica se os campos foram preenchidos
+        if not email or not senha:
+            flash("Preencha todos os campos.", "erro")
+            return redirect(url_for("login"))
+
+        usuario = buscar_usuario(email)
+
+        if not usuario:
+            flash("E-mail não encontrado.", "erro")
+            return redirect(url_for("login"))
+
+        if not check_password_hash(usuario["senha_hash"], senha):
+            flash("Senha incorreta.", "erro")
+            return redirect(url_for("login"))
+
+        # Salva informações na sessão
+        session["usuario_id"] = usuario["id"]
+        session["usuario_nome"] = usuario["nome"]
+
+        flash(f"Bem-vindo, {usuario['nome']}!", "sucesso")
+        return redirect(url_for("painel"))
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Login</title>
+    </head>
+    <body>
+
+        {% with msgs = get_flashed_messages(with_categories=true) %}
+            {% for cat, msg in msgs %}
+                <p style="color:
+                    {% if cat == 'erro' %}
+                        red
+                    {% else %}
+                        green
+                    {% endif %}
+                ">
+                    {{ msg }}
+                </p>
+            {% endfor %}
+        {% endwith %}
+
+        <h1>Login</h1>
+
+        <form method="POST">
+            <input type="email" name="email" placeholder="E-mail" required><br><br>
+
+            <input type="password" name="senha" placeholder="Senha" required><br><br>
+
+            <button type="submit">Entrar</button>
+        </form>
+
+    </body>
+    </html>
+    """)
+
+
+@app.route("/painel")
+def painel():
+    if "usuario_id" not in session:
+        return redirect(url_for("login"))
+
+    nome = session["usuario_nome"]
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Painel</title>
+    </head>
+    <body>
+
+        {% with msgs = get_flashed_messages(with_categories=true) %}
+            {% for cat, msg in msgs %}
+                <p style="color:
+                    {% if cat == 'erro' %}
+                        red
+                    {% else %}
+                        green
+                    {% endif %}
+                ">
+                    {{ msg }}
+                </p>
+            {% endfor %}
+        {% endwith %}
+
+        <h1>Olá, {{ nome }}!</h1>
+
+        <a href="{{ url_for('logout') }}">Sair</a>
+
+    </body>
+    </html>
+    """, nome=nome)
+
+
+@app.route("/logout")
+def logout():
+    session.pop("usuario_id", None)
+    session.pop("usuario_nome", None)
+
+    flash("Você saiu da conta com sucesso.", "sucesso")
+
+    return redirect(url_for("login"))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
